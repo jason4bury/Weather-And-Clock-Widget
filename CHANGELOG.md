@@ -1,0 +1,18 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), with versions numbered
+`<major>.<minor>` and a two-digit minor (v1.00, v1.01 ... v1.10) to match the release folder names.
+
+## [Unreleased]
+
+## [1.00] - 2026-12-14
+First release.
+
+### Added
+- A small desktop panel with no frame: the time and date, the weather now, the next 6 hours and the next 5 days.
+- Free forecast from Open-Meteo every 15 minutes, fetched in the background; the last forecast is kept if the internet is down.
+- Find your place by name in Settings.
+- Drag it anywhere (it remembers where); right-click menu and hover buttons; F1 Help, F5 get the forecast now.
+- Settings: °C/°F, mph/km/h/m/s, 24/12-hour clock and seconds, four sizes, background, hide the hours and days, always on top, taskbar button, start with Windows, Light/Dark/same as Windows.
+- Drawn weather pictures that suit the light and dark looks; Chocolate colour.

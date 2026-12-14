@@ -1,0 +1,21 @@
+{
+  "AppName": "Weather and Clock Widget",
+  "EntryScript": "src\\Weather-And-Clock-Widget.ps1",
+  "Icon": "assets\\Weather-And-Clock-Widget.ico",
+  "Side": "Home",
+  "Description": "PowerShell/WPF tool for showing the time and a free Open-Meteo weather forecast on the desktop",
+  "RequireAdmin": false,
+  "Release": {
+    "Files": {
+      "Weather-And-Clock-Widget.ps1": "src\\Weather-And-Clock-Widget.ps1",
+      "New-WeatherAndClockWidgetShortcut.ps1": "src\\New-WeatherAndClockWidgetShortcut.ps1",
+      "Weather and Clock Widget.cmd": "release\\Weather and Clock Widget.cmd",
+      "assets\\Weather-And-Clock-Widget.ico": "assets\\Weather-And-Clock-Widget.ico",
+      "assets\\Weather-And-Clock-Widget.png": "assets\\Weather-And-Clock-Widget.png",
+      "README.md": "README.md",
+      "CHANGELOG.md": "CHANGELOG.md",
+      "LICENSE": "LICENSE"
+    },
+    "Shortcut": "New-WeatherAndClockWidgetShortcut.ps1"
+  }
+}
