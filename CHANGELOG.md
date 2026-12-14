@@ -14,5 +14,6 @@ First release.
 - Free forecast from Open-Meteo every 15 minutes, fetched in the background; the last forecast is kept if the internet is down.
 - Find your place by name in Settings.
 - Drag it anywhere (it remembers where); right-click menu and hover buttons; F1 Help, F5 get the forecast now.
+- Click the widget (without dragging) to open Open-Meteo's page for your place, with a chart of the days ahead.
 - Settings: °C/°F, mph/km/h/m/s, 24/12-hour clock and seconds, four sizes, background, hide the hours and days, always on top, taskbar button, start with Windows, Light/Dark/same as Windows.
 - Drawn weather pictures that suit the light and dark looks; Chocolate colour.

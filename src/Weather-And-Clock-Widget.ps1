@@ -627,7 +627,7 @@ CHOOSING YOUR PLACE
 The first time it starts, Settings opens: type your town or city, press Find, pick the right one from the list (it shows the county or state and the country, so you can tell places with the same name apart) and press Save.
 
 MOVING IT AND THE MENU
-Drag the widget anywhere with the mouse; it opens in the same place next time. When the mouse is over it, three small buttons show at the bottom: get the forecast now, Settings, and more (Help, About and Close). Right-clicking it shows the same menu, and also lets you hide or show the next hours and days, and keep it on top of other windows. F5 gets the forecast now and F1 opens this Help.
+Drag the widget anywhere with the mouse; it opens in the same place next time. A click without moving it opens Open-Meteo's page for your place in your web browser, with a chart of the temperature and the chance of rain for the days ahead. When the mouse is over it, three small buttons show at the bottom: get the forecast now, Settings, and more (Help, About and Close). Right-clicking it shows the same menu, and also lets you open that Open-Meteo page, hide or show the next hours and days, and keep it on top of other windows. F5 gets the forecast now and F1 opens this Help.
 
 THE WEATHER
 The big picture and number are the weather and temperature now, with what it feels like, the wind and the humidity; under the temperature are today's highest and lowest. Hold the mouse over the place name to see sunrise and sunset. The next hours row shows the chance of rain when it's 10% or more. The days row shows each day's highest and, under it, lowest. Hold the mouse over any hour or day for more.
@@ -1247,6 +1247,19 @@ function Save-Position {
     Save-AppSetting
 }
 
+function Get-MeteoPage {
+    <# Open-Meteo's page for this place: it draws the next days' temperature and chance of rain as a chart. #>
+    if (-not (Test-HasPlace)) { return '' }
+    $u = "https://open-meteo.com/en/docs?latitude=$($script:Settings.Latitude)&longitude=$($script:Settings.Longitude)&hourly=temperature_2m,precipitation_probability,precipitation&timezone=auto"
+    if ($script:Settings.TempUnit -eq 'F') { $u += '&temperature_unit=fahrenheit' }
+    return $u
+}
+
+function Open-MeteoPage {
+    $u = Get-MeteoPage
+    if ($u) { Start-Process $u } else { Invoke-Safely { Show-Settings } }
+}
+
 function Show-WidgetMenu([Windows.FrameworkElement]$Anchor) {
     <# The right-click menu (also the ... button). #>
     $menu = New-Object Windows.Controls.ContextMenu
@@ -1254,6 +1267,7 @@ function Show-WidgetMenu([Windows.FrameworkElement]$Anchor) {
     $tick = [char]0x2713
     $items = @(
         @('Get the forecast now', { $script:NextFetch = [datetime]::MinValue }),
+        @('Open this forecast on Open-Meteo.com', { Open-MeteoPage }),
         @($(if ($script:Settings.Compact -eq 'True') { 'Show the next hours and days' } else { 'Hide the next hours and days' }), { $script:Settings.Compact = "$($script:Settings.Compact -ne 'True')"; Save-AppSetting; Update-WidgetLook; Show-Weather }),
         @("$(if ($script:Settings.OnTop -eq 'True') { "$tick " })Always on top", { $script:Settings.OnTop = "$($script:Settings.OnTop -ne 'True')"; Save-AppSetting; Update-WidgetLook }),
         @('Settings...', { Invoke-Safely { Show-Settings } }),
@@ -1309,7 +1323,14 @@ try {
     if (-not $placed) { $window.Left = -10000; $window.Top = -10000 }
 
     # Drag anywhere to move it; right-click for the menu; the small buttons show while the mouse is over it.
-    $ui.Root.Add_MouseLeftButtonDown({ param($s, $e) if ($e.OriginalSource -isnot [Windows.Controls.Primitives.ButtonBase]) { try { $window.DragMove(); Save-Position } catch { Write-Verbose 'Not dragged.' } } })
+    # Drag to move it; a click that doesn't move it opens this forecast on Open-Meteo.com.
+    $ui.Root.Add_MouseLeftButtonDown({ param($s, $e)
+            if ($e.OriginalSource -is [Windows.Controls.Primitives.ButtonBase]) { return }
+            $l = $window.Left; $t = $window.Top
+            try { $window.DragMove() } catch { Write-Verbose 'Not dragged.' }
+            if ([Math]::Abs($window.Left - $l) -lt 3 -and [Math]::Abs($window.Top - $t) -lt 3) { if ($e.ClickCount -lt 2) { Open-MeteoPage } }
+            else { Save-Position }
+        })
     $ui.Root.Add_MouseRightButtonUp({ param($s, $e) $e.Handled = $true; Show-WidgetMenu $ui.Root })
     $ui.Root.Add_MouseEnter({ $ui.HoverBar.Visibility = 'Visible' })
     $ui.Root.Add_MouseLeave({ $ui.HoverBar.Visibility = 'Hidden' })

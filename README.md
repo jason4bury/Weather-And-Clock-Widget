@@ -18,6 +18,7 @@ Weather and Clock Widget is a PowerShell/WPF tool that puts a small panel on you
 - **Free forecast, no key**: from [Open-Meteo.com](https://open-meteo.com/) every 15 minutes, in the background so the clock never stops. If the internet is down it keeps the last forecast and says how old it is.
 - **Find your place by name**: type a town, press Find and pick the right one (the county or state and country tell same-named places apart).
 - **Drag it anywhere**: it opens in the same place next time. Right-click for the menu; small buttons show when the mouse is over it.
+- **Click for more**: a click opens Open-Meteo's page for your place, with a chart of the temperature and chance of rain for the days ahead.
 - **Your way**: °C or °F; mph, km/h or m/s; four sizes; how see-through it is; hide the hours and days for a smaller panel; always on top; a taskbar button or not; start with Windows.
 - **Light or dark**: Light, Dark or the same as Windows.
 
@@ -54,7 +55,7 @@ Double-click **Build.cmd** in the repo folder. It reads `build.json`, checks eve
 
 1. Start Weather and Clock Widget (the shortcut, the Start menu, or **Weather and Clock Widget.cmd**).
 2. The first time, Settings opens: type your town or city, press **Find**, pick the right one and press **Save**, then **Close**.
-3. Drag the widget where you want it. Right-click it (or use the small buttons at the bottom) for Settings, Help, About, hiding the next hours and days, always on top, and Close.
+3. Drag the widget where you want it. Click it (without moving it) to open Open-Meteo's page for your place. Right-click it (or use the small buttons at the bottom) for Settings, Help, About, hiding the next hours and days, always on top, and Close.
 4. **F5** gets the forecast now and **F1** opens Help.
 
 ## ⚙️ Configuration
