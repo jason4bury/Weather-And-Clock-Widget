@@ -31,7 +31,7 @@ $ErrorActionPreference = 'Stop'
 # The version lives here and in CHANGELOG.md; Build.cmd stops if they disagree.
 # Two-digit minor: 1.00, 1.01 ... 1.10. The release folder is "Weather and Clock Widget v<version>".
 $script:AppName     = 'Weather and Clock Widget'
-$script:AppVersion  = '1.00'
+$script:AppVersion  = '1.01'
 $script:Description = 'PowerShell/WPF tool for showing the time and a free Open-Meteo weather forecast on the desktop'
 $script:Copyright   = 'Copyright (c) 2026 Jason Rhodes'
 $script:RepoUrl     = 'https://github.com/jason4bury/Weather-And-Clock-Widget'
@@ -634,7 +634,7 @@ The big picture and number are the weather and temperature now, with what it fee
 If the internet is down, it keeps showing the last forecast and says how old it is, and tries again every 5 minutes.
 
 SETTINGS
-Your place; Celsius or Fahrenheit; mph, km/h or m/s for the wind; a 24-hour or 12-hour clock, with or without seconds; the size (Small to Extra large); how see-through the background is; whether to show the next hours and days; always on top; whether it has a button on the taskbar; whether it starts when Windows starts (a shortcut in your Startup folder, nothing else is changed); and the look (Light, Dark or the same as Windows, used from the next start). Settings stays open after Save, so you can change something else; Close shuts it.
+Your place; Celsius or Fahrenheit; mph, km/h or m/s for the wind; 24-hour (14:30) or 12-hour (2:30 pm) for the clock, with or without seconds, which is also used for the next hours and for sunrise and sunset; the size (Small to Extra large); how see-through the background is; whether to show the next hours and days; always on top; whether it has a button on the taskbar; whether it starts when Windows starts (a shortcut in your Startup folder, nothing else is changed); and the look (Light, Dark or the same as Windows, used from the next start). Settings stays open after Save, so you can change something else; Close shuts it.
 
 WHERE YOUR SETTINGS ARE KEPT
 On this PC in %APPDATA%\Weather and Clock Widget: settings.json and forecast.json (the last forecast). About shows the full path. The only thing sent anywhere is your place's map position, to Open-Meteo, to get the forecast.
