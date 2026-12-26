@@ -880,12 +880,21 @@ function Get-ForecastTime([string]$Text) { return [datetime]::ParseExact($Text, 
 # ---------------------------------------------------------------------------
 #  Finding a place: Open-Meteo's place search (also free, no key).
 # ---------------------------------------------------------------------------
+function Get-PlaceSearchUrl([string]$Name) {
+    # WCW_GEOCODE_URL lets tests use a stand-in server instead of Open-Meteo.
+    $base = if ($env:WCW_GEOCODE_URL) { $env:WCW_GEOCODE_URL } else { 'https://geocoding-api.open-meteo.com/v1/search' }
+    return $base + '?count=10&language=en&format=json&name=' + [Uri]::EscapeDataString($Name)
+}
 function Find-Place([string]$Name) {
-    <# Places that match a name: Name, Area (county or state), Country, Latitude, Longitude, Text. #>
+    <# Places that match a name, waiting for the answer (the Settings window uses Start-PlaceSearch instead, so it doesn't freeze). #>
     $json = if ($env:WCW_PLACES_FILE) { [IO.File]::ReadAllText($env:WCW_PLACES_FILE) } else {
-        & $script:GetWebText ('https://geocoding-api.open-meteo.com/v1/search?count=10&language=en&format=json&name=' + [Uri]::EscapeDataString($Name)) "WeatherAndClockWidget/$script:AppVersion" $script:WebTimeoutSec
+        & $script:GetWebText (Get-PlaceSearchUrl $Name) "WeatherAndClockWidget/$script:AppVersion" $script:WebTimeoutSec
     }
-    $j = $json | ConvertFrom-Json
+    return @(ConvertFrom-PlaceAnswer $json)
+}
+function ConvertFrom-PlaceAnswer([string]$Json) {
+    <# Places in Open-Meteo's answer: Name, Area (county or state), Country, Latitude, Longitude, Text. #>
+    $j = $Json | ConvertFrom-Json
     return @(foreach ($r in @($j.results)) {
             if (-not $r -or $null -eq $r.latitude) { continue }
             $area = @($r.admin2, $r.admin1) | Where-Object { $_ -and $_ -ne $r.name } | Select-Object -First 1
@@ -895,6 +904,51 @@ function Find-Place([string]$Name) {
                 Text = (@($r.name, $area, $r.country) | Where-Object { $_ }) -join ', '
             }
         })
+}
+
+# Searches left running when Settings was closed: told to stop, then tidied by the widget's timer once they have.
+$script:LeftSearches = New-Object System.Collections.ArrayList
+function Start-PlaceSearch([string]$Name) {
+    <# Starts the place look-up in the background, the same way as the forecast. Receive-PlaceSearch picks the answer up. #>
+    $ps = [powershell]::Create()
+    [void]$ps.AddScript([string]$script:GetWebText).AddArgument((Get-PlaceSearchUrl $Name)).AddArgument("WeatherAndClockWidget/$script:AppVersion").AddArgument($script:WebTimeoutSec)
+    return @{ PS = $ps; Handle = $ps.BeginInvoke(); Started = Get-Date; Name = $Name }
+}
+function Receive-PlaceSearch($Search) {
+    <# $null while still waiting; otherwise @{ Places; Problem } and the search is tidied away. Gives up 10 seconds after the 15-second limit as a safety net. #>
+    if (-not $Search.Handle.IsCompleted) {
+        if (((Get-Date) - $Search.Started).TotalSeconds -le ($script:WebTimeoutSec + 10)) { return $null }
+        Stop-PlaceSearch $Search
+        return @{ Places = @(); Problem = "Open-Meteo didn't answer within $($script:WebTimeoutSec) seconds. Check your connection, then try again." }
+    }
+    try {
+        $out = $Search.PS.EndInvoke($Search.Handle)
+        if ($Search.PS.Streams.Error.Count) { throw $Search.PS.Streams.Error[0].Exception }
+        $text = if ($out.Count) { [string]$out[0] } else { '' }
+        return @{ Places = @(ConvertFrom-PlaceAnswer $text); Problem = $null }
+    } catch {
+        $te = $_.Exception; while ($te -and -not ($te -is [TimeoutException])) { $te = $te.InnerException }
+        if ($te) {
+            Write-AppLog "Find place: $($te.Message) $(if ($te.InnerException) { $te.InnerException.Message })"
+            return @{ Places = @(); Problem = $te.Message }
+        }
+        $m = if ($_.Exception.InnerException) { $_.Exception.InnerException.Message } else { $_.Exception.Message }
+        Write-AppLog "Find place: $m"
+        return @{ Places = @(); Problem = "Couldn't look it up: $m Is the internet on?" }
+    } finally { $Search.PS.Dispose() }
+}
+function Stop-PlaceSearch($Search) {
+    <# Tells a search to stop without waiting for it (a look-up can take up to 15 seconds to give up). #>
+    try { [void]$Search.PS.BeginStop($null, $null); [void]$script:LeftSearches.Add($Search) }
+    catch { Write-AppLog "Find place: couldn't stop the search: $($_.Exception.Message)" }
+}
+function Clear-LeftSearch {
+    <# Called by the widget's timer: disposes stopped searches once they have finished. #>
+    foreach ($s in @($script:LeftSearches)) {
+        if (-not $s.Handle.IsCompleted) { continue }
+        try { $s.PS.Dispose() } catch { Write-Verbose 'Search already tidied.' }   # best effort: it has stopped either way
+        $script:LeftSearches.Remove($s)
+    }
 }
 #endregion PLACES
 
@@ -1030,24 +1084,50 @@ function Show-Settings {
     $f.StTaskbar.IsChecked = ($s.Taskbar -eq 'True')
     $f.StStartup.IsChecked = Test-StartWithWindows
     switch ($s.Look) { 'Dark' { $f.StDark.IsChecked = $true } 'Light' { $f.StLight.IsChecked = $true } default { $f.StSystem.IsChecked = $true } }
-    $state = @{ Pick = $null }
-    $find = {
-        $t = $f.StFind.Text.Trim()
-        if (-not $t) { $f.StFindNote.Text = 'Type a town or city first.'; $f.StFind.Focus() | Out-Null; return }
-        $f.StFindNote.Text = 'Looking...'
-        $w.Dispatcher.Invoke([action]{}, 'Background')
-        try { $r = @(Find-Place $t) }
-        catch {
-            $te = $_.Exception; while ($te -and -not ($te -is [TimeoutException])) { $te = $te.InnerException }
-            if ($te) { Write-AppLog "Find place: $($te.Message) $(if ($te.InnerException) { $te.InnerException.Message })"; $f.StFindNote.Text = $te.Message; return }
-            $f.StFindNote.Text = "Couldn't look it up: $($_.Exception.Message) Is the internet on?"; return
-        }
+    $state = @{ Pick = $null; Search = $null }
+    $showPlaces = {
+        param($r, [string]$Problem, [string]$Name)
+        $f.BtnFind.IsEnabled = $true
+        if ($Problem) { $f.StFindNote.Text = $Problem; return }
         $f.StPlaces.ItemsSource = $r
-        $f.StFindNote.Text = if ($r.Count) { "$($r.Count) found. Pick the right one, then press Save." } else { "Nothing called $t was found. Check the spelling, or try a bigger town nearby." }
+        $f.StFindNote.Text = if ($r.Count) { "$($r.Count) found. Pick the right one, then press Save." } else { "Nothing called $Name was found. Check the spelling, or try a bigger town nearby." }
         if ($r.Count -eq 1) { $f.StPlaces.SelectedIndex = 0 }
     }
-    $f.BtnFind.Add_Click($find)
-    $f.StFind.Add_KeyDown({ param($sd, $e) if ($e.Key -eq 'Return') { $e.Handled = $true; & $find } })
+    # The look-up runs in the background; this timer checks for the answer, so Settings never freezes while it waits.
+    $searchTimer = New-Object Windows.Threading.DispatcherTimer
+    $searchTimer.Interval = [TimeSpan]::FromMilliseconds(200)
+    $searchTimer.Add_Tick({
+            Invoke-Safely {
+                $sr = $state.Search
+                if (-not $sr) { $searchTimer.Stop(); return }
+                $res = Receive-PlaceSearch $sr
+                if (-not $res) { return }
+                $state.Search = $null; $searchTimer.Stop()
+                & $showPlaces $res.Places $res.Problem $sr.Name
+            }
+        })
+    $find = {
+        if ($state.Search) { return }   # already searching
+        $t = $f.StFind.Text.Trim()
+        if (-not $t) { $f.StFindNote.Text = 'Type a town or city first.'; $f.StFind.Focus() | Out-Null; return }
+        if ($env:WCW_PLACES_FILE) {
+            # Tests and screenshots: a saved answer instead of the internet.
+            & $showPlaces @(Find-Place $t) $null $t
+            return
+        }
+        $f.BtnFind.IsEnabled = $false
+        $f.StFindNote.Text = 'Searching...'
+        $state.Search = Start-PlaceSearch $t
+        $searchTimer.Start()
+    }
+    $f.BtnFind.Add_Click({ Invoke-Safely $find })
+    $f.StFind.Add_KeyDown({ param($sd, $e) if ($e.Key -eq 'Return') { $e.Handled = $true; Invoke-Safely $find } })
+    $w.Add_Closed({
+            Invoke-Safely {
+                $searchTimer.Stop()
+                if ($state.Search) { Stop-PlaceSearch $state.Search; $state.Search = $null }   # closed mid-search: let it stop by itself
+            }
+        })
     $f.StPlaces.Add_SelectionChanged({ $state.Pick = $f.StPlaces.SelectedItem; if ($state.Pick) { $f.StFindNote.Text = "Picked $($state.Pick.Text). Press Save to use it." } })
     $f.BtnClose.Add_Click({ $w.Close() })
     $f.BtnSave.Add_Click({
@@ -1375,6 +1455,7 @@ try {
                 if (($now - $script:LastTick).TotalMinutes -gt 2) { $script:NextFetch = [datetime]::MinValue }   # woke from sleep
                 $script:LastTick = $now
                 Receive-ForecastFetch
+                if ($script:LeftSearches.Count) { Clear-LeftSearch }
                 if ($now -ge $script:NextFetch -and -not $script:Fetch) {
                     $script:NextFetch = $now.AddMinutes($(if ($script:ForecastProblem) { 5 } else { 15 }))
                     Start-ForecastFetch
