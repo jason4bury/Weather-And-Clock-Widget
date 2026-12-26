@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.02] - 2026-12-26
+### Changed
+- **Time limit on web look-ups:** getting the forecast and finding a place now stop waiting after 15 seconds if Open-Meteo doesn't answer, and say so in plain words.
+
 ## [1.01] - 2026-12-25
 ### Changed
 - **Help** now names every button: the 24-hour (14:30) and 12-hour (2:30 pm) clock choices.

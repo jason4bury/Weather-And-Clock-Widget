@@ -31,7 +31,7 @@ $ErrorActionPreference = 'Stop'
 # The version lives here and in CHANGELOG.md; Build.cmd stops if they disagree.
 # Two-digit minor: 1.00, 1.01 ... 1.10. The release folder is "Weather and Clock Widget v<version>".
 $script:AppName     = 'Weather and Clock Widget'
-$script:AppVersion  = '1.01'
+$script:AppVersion  = '1.02'
 $script:Description = 'PowerShell/WPF tool for showing the time and a free Open-Meteo weather forecast on the desktop'
 $script:Copyright   = 'Copyright (c) 2026 Jason Rhodes'
 $script:RepoUrl     = 'https://github.com/jason4bury/Weather-And-Clock-Widget'
@@ -632,6 +632,7 @@ Drag the widget anywhere with the mouse; it opens in the same place next time. A
 THE WEATHER
 The big picture and number are the weather and temperature now, with what it feels like, the wind and the humidity; under the temperature are today's highest and lowest. Hold the mouse over the place name to see sunrise and sunset. The next hours row shows the chance of rain when it's 10% or more. The days row shows each day's highest and, under it, lowest. Hold the mouse over any hour or day for more.
 If the internet is down, it keeps showing the last forecast and says how old it is, and tries again every 5 minutes.
+If Open-Meteo doesn't answer within 15 seconds (getting the forecast or finding a place), the widget stops waiting and says so.
 
 SETTINGS
 Your place; Celsius or Fahrenheit; mph, km/h or m/s for the wind; 24-hour (14:30) or 12-hour (2:30 pm) for the clock, with or without seconds, which is also used for the next hours and for sunrise and sunset; the size (Small to Extra large); how see-through the background is; whether to show the next hours and days; always on top; whether it has a button on the taskbar; whether it starts when Windows starts (a shortcut in your Startup folder, nothing else is changed); and the look (Light, Dark or the same as Windows, used from the next start). Settings stays open after Save, so you can change something else; Close shuts it.
@@ -762,6 +763,30 @@ function Get-ForecastUrl {
     return 'https://api.open-meteo.com/v1/forecast?' + ($q -join '&')
 }
 
+# Gets a web page as text, giving up after 15 seconds if the server doesn't answer (or stops sending).
+# A script block so the background fetch can run the same code; a time-out throws a TimeoutException with a plain message.
+$script:WebTimeoutSec = 15
+$script:GetWebText = {
+    param($Url, $Agent, $Seconds)
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    $req = [Net.HttpWebRequest][Net.WebRequest]::Create($Url)
+    $req.UserAgent = $Agent
+    $req.Timeout = $Seconds * 1000            # waiting for the answer to start
+    $req.ReadWriteTimeout = $Seconds * 1000   # waiting for each part of it
+    try {
+        $resp = $req.GetResponse()
+        try {
+            $reader = New-Object IO.StreamReader($resp.GetResponseStream(), [Text.Encoding]::UTF8)
+            try { return $reader.ReadToEnd() } finally { $reader.Dispose() }
+        } finally { $resp.Close() }
+    } catch {
+        $e = $_.Exception; while ($e.InnerException -and -not ($e -is [Net.WebException] -or $e -is [IO.IOException])) { $e = $e.InnerException }
+        $timedOut = ($e -is [Net.WebException] -and $e.Status -eq [Net.WebExceptionStatus]::Timeout) -or ($e -is [IO.IOException] -and $e.InnerException -is [Net.Sockets.SocketException] -and $e.InnerException.SocketErrorCode -eq 'TimedOut')
+        if ($timedOut) { throw (New-Object TimeoutException("Open-Meteo didn't answer within $Seconds seconds. Check your connection, then try again.", $_.Exception)) }
+        throw
+    }
+}
+
 $script:Fetch = $null
 function Start-ForecastFetch {
     <# Asks Open-Meteo for the forecast in the background, so the clock never stops. Receive-ForecastFetch picks the answer up. #>
@@ -773,23 +798,19 @@ function Start-ForecastFetch {
         return
     }
     $ps = [powershell]::Create()
-    [void]$ps.AddScript({
-            param($Url, $Agent)
-            [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-            $wc = New-Object Net.WebClient
-            $wc.Headers.Add('User-Agent', $Agent)
-            $wc.Encoding = [Text.Encoding]::UTF8
-            try { return $wc.DownloadString($Url) } finally { $wc.Dispose() }
-        }).AddArgument((Get-ForecastUrl)).AddArgument("WeatherAndClockWidget/$script:AppVersion")
+    [void]$ps.AddScript([string]$script:GetWebText).AddArgument((Get-ForecastUrl)).AddArgument("WeatherAndClockWidget/$script:AppVersion").AddArgument($script:WebTimeoutSec)
     $script:Fetch = @{ PS = $ps; Handle = $ps.BeginInvoke(); Started = Get-Date }
     Set-Updated 'Getting the forecast...'
 }
 function Receive-ForecastFetch {
-    <# Called by the timer: takes the answer once it's in (or gives up after 30 seconds). #>
+    <# Called by the timer: takes the answer once it's in. The fetch gives up by itself after 15 seconds; this is a safety net in case it doesn't. #>
     $f = $script:Fetch
     if (-not $f) { return }
     if (-not $f.Handle.IsCompleted) {
-        if (((Get-Date) - $f.Started).TotalSeconds -gt 30) { $f.PS.Stop(); $f.PS.Dispose(); $script:Fetch = $null; Complete-Forecast $null 'Open-Meteo took too long to answer.' }
+        if (((Get-Date) - $f.Started).TotalSeconds -gt ($script:WebTimeoutSec + 10)) {
+            $f.PS.Stop(); $f.PS.Dispose(); $script:Fetch = $null
+            Complete-Forecast $null "Open-Meteo didn't answer within $($script:WebTimeoutSec) seconds. Check your connection, then try again."
+        }
         return
     }
     $script:Fetch = $null
@@ -800,6 +821,8 @@ function Receive-ForecastFetch {
         Complete-Forecast $text $err
     } catch {
         $m = if ($_.Exception.InnerException) { $_.Exception.InnerException.Message } else { $_.Exception.Message }
+        $t = $_.Exception; while ($t -and -not ($t -is [TimeoutException])) { $t = $t.InnerException }
+        if ($t) { Write-AppLog "Forecast: $(if ($t.InnerException) { $t.InnerException.Message })"; $m = $t.Message }
         Complete-Forecast $null $m
     } finally { $f.PS.Dispose() }
 }
@@ -860,10 +883,7 @@ function Get-ForecastTime([string]$Text) { return [datetime]::ParseExact($Text, 
 function Find-Place([string]$Name) {
     <# Places that match a name: Name, Area (county or state), Country, Latitude, Longitude, Text. #>
     $json = if ($env:WCW_PLACES_FILE) { [IO.File]::ReadAllText($env:WCW_PLACES_FILE) } else {
-        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-        $wc = New-Object Net.WebClient
-        $wc.Headers.Add('User-Agent', "WeatherAndClockWidget/$script:AppVersion"); $wc.Encoding = [Text.Encoding]::UTF8
-        try { $wc.DownloadString('https://geocoding-api.open-meteo.com/v1/search?count=10&language=en&format=json&name=' + [Uri]::EscapeDataString($Name)) } finally { $wc.Dispose() }
+        & $script:GetWebText ('https://geocoding-api.open-meteo.com/v1/search?count=10&language=en&format=json&name=' + [Uri]::EscapeDataString($Name)) "WeatherAndClockWidget/$script:AppVersion" $script:WebTimeoutSec
     }
     $j = $json | ConvertFrom-Json
     return @(foreach ($r in @($j.results)) {
@@ -1017,7 +1037,11 @@ function Show-Settings {
         $f.StFindNote.Text = 'Looking...'
         $w.Dispatcher.Invoke([action]{}, 'Background')
         try { $r = @(Find-Place $t) }
-        catch { $f.StFindNote.Text = "Couldn't look it up: $($_.Exception.Message) Is the internet on?"; return }
+        catch {
+            $te = $_.Exception; while ($te -and -not ($te -is [TimeoutException])) { $te = $te.InnerException }
+            if ($te) { Write-AppLog "Find place: $($te.Message) $(if ($te.InnerException) { $te.InnerException.Message })"; $f.StFindNote.Text = $te.Message; return }
+            $f.StFindNote.Text = "Couldn't look it up: $($_.Exception.Message) Is the internet on?"; return
+        }
         $f.StPlaces.ItemsSource = $r
         $f.StFindNote.Text = if ($r.Count) { "$($r.Count) found. Pick the right one, then press Save." } else { "Nothing called $t was found. Check the spelling, or try a bigger town nearby." }
         if ($r.Count -eq 1) { $f.StPlaces.SelectedIndex = 0 }
