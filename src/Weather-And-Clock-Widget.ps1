@@ -31,7 +31,7 @@ $ErrorActionPreference = 'Stop'
 # The version lives here and in CHANGELOG.md; Build.cmd stops if they disagree.
 # Two-digit minor: 1.00, 1.01 ... 1.10. The release folder is "Weather and Clock Widget v<version>".
 $script:AppName     = 'Weather and Clock Widget'
-$script:AppVersion  = '1.04'
+$script:AppVersion  = '1.05'
 $script:Description = 'PowerShell/WPF tool for showing the time and a free Open-Meteo weather forecast on the desktop'
 $script:Copyright   = 'Copyright (c) 2026 Jason Rhodes'
 $script:RepoUrl     = 'https://github.com/jason4bury/Weather-And-Clock-Widget'
@@ -620,50 +620,117 @@ function Show-About {
 #  Help
 # ---------------------------------------------------------------------------
 $script:HelpText = @'
-WHAT IT DOES
+=== Getting started
+## What it does
 Weather and Clock Widget is a small panel on your desktop with the time, the date and the weather where you are: what it's like now, the next six hours and the next five days. The forecast comes free from Open-Meteo.com, with no account or key, and is fetched again every 15 minutes.
-
-CHOOSING YOUR PLACE
+## Choosing your place
 The first time it starts, Settings opens: type your town or city, press Find, pick the right one from the list (it shows the county or state and the country, so you can tell places with the same name apart) and press Save.
+## Moving it and the menu
+- Drag the widget anywhere with the mouse; it opens in the same place next time.
+- A click without moving it opens Open-Meteo's page for your place in your web browser, with a chart of the temperature and the chance of rain for the days ahead.
+- When the mouse is over it, three small buttons show at the bottom: get the forecast now, Settings, and more (Help, About and Close).
+- Right-clicking it shows the same menu, and also lets you open that Open-Meteo page, hide or show the next hours and days, and keep it on top of other windows.
+- F5 gets the forecast now and F1 opens this Help.
 
-MOVING IT AND THE MENU
-Drag the widget anywhere with the mouse; it opens in the same place next time. A click without moving it opens Open-Meteo's page for your place in your web browser, with a chart of the temperature and the chance of rain for the days ahead. When the mouse is over it, three small buttons show at the bottom: get the forecast now, Settings, and more (Help, About and Close). Right-clicking it shows the same menu, and also lets you open that Open-Meteo page, hide or show the next hours and days, and keep it on top of other windows. F5 gets the forecast now and F1 opens this Help.
-
-THE WEATHER
-The big picture and number are the weather and temperature now, with what it feels like, the wind and the humidity; under the temperature are today's highest and lowest. Hold the mouse over the place name to see sunrise and sunset. The next hours row shows the chance of rain when it's 10% or more. The days row shows each day's highest and, under it, lowest. Hold the mouse over any hour or day for more.
+=== The weather
+## The weather
+- The big picture and number are the weather and temperature now, with what it feels like, the wind and the humidity; under the temperature are today's highest and lowest.
+- Hold the mouse over the place name to see sunrise and sunset.
+- The next hours row shows the chance of rain when it's 10% or more.
+- The days row shows each day's highest and, under it, lowest.
+- Hold the mouse over any hour or day for more.
+## When the internet is down
 If the internet is down, it keeps showing the last forecast and says how old it is, and tries again every 5 minutes.
 If Open-Meteo doesn't answer within 15 seconds (getting the forecast or finding a place), the widget stops waiting and says so.
 
-SETTINGS
-Your place; Celsius or Fahrenheit; mph, km/h or m/s for the wind; 24-hour (14:30) or 12-hour (2:30 pm) for the clock, with or without seconds, which is also used for the next hours and for sunrise and sunset; the size (Small to Extra large); how see-through the background is; whether to show the next hours and days; always on top; whether it has a button on the taskbar; whether it starts when Windows starts (a shortcut in your Startup folder, nothing else is changed); and the look (Light, Dark or the same as Windows, used from the next start). Settings stays open after Save, so you can change something else; Close shuts it.
-
-WHERE YOUR SETTINGS ARE KEPT
+=== More
+## Settings
+- Your place.
+- Celsius or Fahrenheit; mph, km/h or m/s for the wind.
+- 24-hour (14:30) or 12-hour (2:30 pm) for the clock, with or without seconds, which is also used for the next hours and for sunrise and sunset.
+- The size (Small to Extra large), and how see-through the background is.
+- Whether to show the next hours and days; always on top; whether it has a button on the taskbar.
+- Whether it starts when Windows starts (a shortcut in your Startup folder, nothing else is changed).
+- The look (Light, Dark or the same as Windows, used from the next start).
+Settings stays open after Save, so you can change something else; Close shuts it.
+## Where your settings are kept
 On this PC in %APPDATA%\Weather and Clock Widget: settings.json and forecast.json (the last forecast). About shows the full path. The only thing sent anywhere is your place's map position, to Open-Meteo, to get the forecast.
 '@
 
 function Show-Help {
+    <# Help, one page per topic (buttons along the top). -Topic opens a page, such as More. #>
+    param([string]$Topic = 'Getting started', $Owner = $script:Window)
     $x = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Width="760" Height="700" ShowInTaskbar="False" WindowStartupLocation="CenterOwner"
-        FontFamily="Segoe UI" FontSize="13.5" Background="{Card}" Foreground="{Ink}">
+        Width="1100" Height="880" ShowInTaskbar="False" WindowStartupLocation="CenterOwner"
+        FontFamily="Segoe UI" FontSize="14.5" Background="{Card}" Foreground="{Ink}">
   <Window.Resources>
 STYLES
   </Window.Resources>
-  <DockPanel Margin="22,18,22,16">
+  <DockPanel Margin="24,18,24,16">
+    <WrapPanel x:Name="HelpTabs" DockPanel.Dock="Top" Margin="0,0,0,14"/>
     <Button x:Name="HelpClose" DockPanel.Dock="Bottom" Content="Close" HorizontalAlignment="Right" MinWidth="80" Margin="0,14,0,0" IsCancel="True" IsDefault="True"/>
-    <ScrollViewer VerticalScrollBarVisibility="Auto"><TextBlock x:Name="HelpText" TextWrapping="Wrap" LineHeight="21" Margin="0,0,10,0"/></ScrollViewer>
+    <Border BorderBrush="{Line}" BorderThickness="0,1,0,0" Padding="0,10,0,0">
+      <ScrollViewer x:Name="HelpScroll" VerticalScrollBarVisibility="Auto"><StackPanel x:Name="HelpHost" Margin="0,0,14,0" MaxWidth="880" HorizontalAlignment="Left"/></ScrollViewer>
+    </Border>
   </DockPanel>
 </Window>
 '@
-    $w = New-XamlWindow $x $script:Window
+    $w = New-XamlWindow $x $Owner
     $w.Title = "$script:AppName Help"
-    $tb = $w.FindName('HelpText')
+    $pages = [ordered]@{}
+    $name = ''
     foreach ($line in ($script:HelpText -split "`r?`n")) {
-        if ($tb.Inlines.Count) { $tb.Inlines.Add((New-Object Windows.Documents.LineBreak)) }
-        $run = New-Object Windows.Documents.Run $line
-        if ($line -cmatch '^[A-Z][A-Z ,?]+$') { $run.FontWeight = 'SemiBold'; $run.Foreground = Get-Brush 'Accent' }
-        $tb.Inlines.Add($run)
+        if ($line -match '^=== (.+)$') { $name = $Matches[1]; $pages[$name] = New-Object System.Collections.Generic.List[string]; continue }
+        if ($name) { $pages[$name].Add($line) }
     }
+    $state = @{ Window = $w; Pages = $pages; Host = $w.FindName('HelpHost'); Scroll = $w.FindName('HelpScroll'); Tabs = $w.FindName('HelpTabs'); Buttons = @{} }
+    $state.Show = {
+        param($st, [string]$Page)
+        $hostPanel = $st.Host
+        $hostPanel.Children.Clear()
+        foreach ($k in $st.Buttons.Keys) {
+            $b = $st.Buttons[$k]
+            if ($k -eq $Page) { $b.Style = $st.Window.FindResource('Accent') } else { $b.ClearValue([Windows.FrameworkElement]::StyleProperty) }
+        }
+        $title = New-Object Windows.Controls.TextBlock
+        $title.Text = $Page; $title.FontSize = 22; $title.FontWeight = 'SemiBold'; $title.Margin = '0,0,0,4'
+        [void]$hostPanel.Children.Add($title)
+        foreach ($line in $st.Pages[$Page]) {
+            if (-not $line.Trim()) { continue }
+            $tb = New-Object Windows.Controls.TextBlock
+            $tb.TextWrapping = 'Wrap'; $tb.LineHeight = 22
+            if ($line -match '^## (.+)$') {
+                $tb.Text = $Matches[1]; $tb.FontWeight = 'SemiBold'; $tb.FontSize = 16; $tb.Foreground = Get-Brush 'Accent'; $tb.Margin = '0,16,0,6'
+                [void]$hostPanel.Children.Add($tb); continue
+            }
+            $mark = ''
+            if ($line -match '^(\d+)\. (.+)$') { $mark = "$($Matches[1])."; $line = $Matches[2] }
+            elseif ($line -match '^- (.+)$') { $mark = [string][char]0x2022; $line = $Matches[1] }
+            if ($mark) {
+                $row = New-Object Windows.Controls.DockPanel
+                $row.Margin = '6,2,0,4'
+                $m = New-Object Windows.Controls.TextBlock
+                $m.Text = $mark; $m.Width = 26; $m.Foreground = Get-Brush 'Accent'; $m.FontWeight = 'SemiBold'; $m.LineHeight = 22
+                [Windows.Controls.DockPanel]::SetDock($m, 'Left')
+                $tb.Text = $line
+                [void]$row.Children.Add($m); [void]$row.Children.Add($tb)
+                [void]$hostPanel.Children.Add($row); continue
+            }
+            $tb.Text = $line; $tb.Margin = '0,0,0,6'
+            [void]$hostPanel.Children.Add($tb)
+        }
+        $st.Scroll.ScrollToTop()
+    }
+    foreach ($p in $pages.Keys) {
+        $b = New-Object Windows.Controls.Button
+        $b.Content = $p; $b.Margin = '0,0,8,8'; $b.MinWidth = 90; $b.Tag = @{ St = $state; Page = $p }
+        $b.Add_Click({ & $this.Tag.St.Show $this.Tag.St $this.Tag.Page })
+        $state.Buttons[$p] = $b
+        [void]$state.Tabs.Children.Add($b)
+    }
+    if (-not $pages.Contains($Topic)) { $Topic = @($pages.Keys)[0] }
+    & $state.Show $state $Topic
     $w.FindName('HelpClose').Add_Click({ [Windows.Window]::GetWindow($this).Close() })
     [void]$w.ShowDialog()
 }
